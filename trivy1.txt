@@ -1,0 +1,559 @@
+1. What is Trivy?
+
+Trivy is an open-source security scanner developed by Aqua Security
+
+It scans:
+
+Vulnerabilities (CVEs)
+Secrets
+Misconfigurations
+IaC (Terraform, Kubernetes)
+Containers
+Docker Images
+Git Repositories
+File Systems
+SBOMs
+
+
+Think of Trivy as:
+
+Developer writes code
+        ↓
+Build Docker Image
+        ↓
+Trivy scans image
+        ↓
+Finds vulnerabilities
+        ↓
+Pipeline passes/fails
+
+
+2. Why Companies Use Trivy
+
+Before deployment companies want to know:
+
+Does this image contain vulnerabilities?
+Does this Dockerfile have security issues?
+Are secrets exposed?
+Are Kubernetes manifests insecure?
+
+
+Trivy answers all these questions.
+
+
+3. Installation
+
+Linux
+
+sudo apt-get install wget apt-transport-https gnupg lsb-release
+
+wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
+
+echo deb https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main | sudo tee -a /etc/apt/sources.list.d/trivy.list
+
+sudo apt update
+
+sudo apt install trivy
+
+
+Verify:
+
+trivy --version
+
+4. Trivy Architecture
+
+                Trivy
+                  |
+    --------------------------------
+    |        |        |           |
+ Filesystem Docker  K8s      Terraform
+    |        |        |           |
+    --------------------------------
+                  |
+           Vulnerability DB
+
+
+When scan starts:
+
+Download Vulnerability DB
+      ↓
+Analyze Target
+      ↓
+Compare CVEs
+      ↓
+Generate Report
+
+
+5. First Scan
+
+Scan filesystem:
+
+
+trivy fs .
+
+Example:
+
+trivy fs /home/ubuntu/project
+
+Output:
+
+Critical: 2
+High: 5
+Medium: 10
+
+
+6. Scan Docker Images
+
+Pull image:
+
+docker pull nginx
+
+
+Scan:
+
+trivy image nginx
+
+Output:
+
+Package      CVE
+openssl      HIGH
+libssl       CRITICAL
+
+This is the most common real-world use.
+
+
+7. Scan Specific Image
+
+trivy image node:18
+
+trivy image python:3.12
+
+
+trivy image openjdk:17
+
+
+8. Severity Levels
+
+CRITICAL
+HIGH
+MEDIUM
+LOW
+UNKNOWN
+
+Interview Question:
+
+Which vulnerabilities should block deployment?
+
+
+Answer:
+
+Usually CRITICAL and HIGH.
+Depends on organization policy.
+
+
+9. Ignore Low Vulnerabilities
+
+trivy image --severity HIGH,CRITICAL nginx
+
+Output:
+
+Only HIGH and CRITICAL displayed
+
+Real-time usage:
+
+trivy image --severity HIGH,CRITICAL myapp
+
+
+10. Fail Build if Vulnerabilities Exist
+
+Most important Jenkins interview question.
+
+trivy image --exit-code 1 \
+--severity HIGH,CRITICAL myapp
+
+Meaning:
+
+No Vulnerability → Exit 0
+Vulnerability Found → Exit 1
+
+
+Pipeline fails.
+
+
+11. Generate Reports
+
+Table format:
+
+trivy image nginx
+
+JSON:
+
+trivy image -f json -o result.json nginx
+
+
+Template:
+
+
+trivy image \
+-f template \
+-o report.html \
+nginx
+
+
+12. Secret Scanning
+
+Suppose code contains:
+
+password="admin123"
+
+Scan:
+
+trivy fs .
+
+Trivy detects:
+
+Secret Found
+
+
+Interview Question:
+
+
+Can Trivy scan secrets?
+
+Answer:
+
+Yes.
+It detects passwords,
+tokens,
+AWS keys,
+GitHub tokens.
+
+13. Kubernetes Scan
+
+Manifest:
+
+apiVersion: apps/v1
+kind: Deployment
+
+Scan:
+
+trivy config deployment.yaml
+
+Checks:
+
+
+Root user
+Privileged containers
+Missing resource limits
+SecurityContext issues
+
+
+14. Terraform Scan
+
+Example:
+
+trivy config terraform/
+
+Detects:
+
+Public S3 bucket
+Open Security Groups
+Weak Encryption
+
+
+15. Dockerfile Scan
+
+trivy config Dockerfile
+
+Finds:
+
+Running as root
+Latest tag usage
+Missing USER instruction
+
+16. Repository Scan
+
+trivy repo https://github.com/example/project
+
+Scans:
+
+Vulnerabilities
+Secrets
+Configurations
+
+17. SBOM Generation
+
+Very important in modern DevSecOps.
+
+Generate SBOM:
+
+trivy image \
+--format cyclonedx \
+-o sbom.json nginx
+
+
+SBOM means:
+
+
+Software Bill Of Materials
+
+List of all packages used.
+
+
+18. Most Important Commands
+
+trivy fs .
+
+trivy image nginx
+
+trivy image node:18
+
+trivy config .
+
+trivy repo https://github.com/project
+
+trivy image \
+--severity HIGH,CRITICAL nginx
+
+trivy image \
+--exit-code 1 nginx
+
+
+Memorize these.
+
+
+19. Jenkins Integration (Real-Time)
+
+Stage 1
+
+Build image
+
+
+stage('Build') {
+    steps {
+        sh 'docker build -t myapp .'
+    }
+}
+
+Stage 2
+
+Scan image
+
+stage('Trivy Scan') {
+    steps {
+        sh '''
+        trivy image \
+        --severity HIGH,CRITICAL \
+        --exit-code 1 \
+        myapp
+        '''
+    }
+}
+
+
+Flow
+
+GitHub
+   ↓
+Jenkins
+   ↓
+Build
+   ↓
+Trivy Scan
+   ↓
+Pass/Fail
+   ↓
+Push Image
+   ↓
+Deploy
+
+
+This is how many companies use it.
+
+20. Advanced Jenkins Example
+
+
+stage('Trivy Scan') {
+    steps {
+        sh '''
+        trivy image \
+        --format json \
+        -o trivy-report.json \
+        myapp
+        '''
+    }
+}
+
+Archive report:
+
+post {
+    always {
+        archiveArtifacts artifacts: '*.json'
+    }
+}
+
+
+21. DevSecOps Pipeline (Real Time)
+
+Developer Push
+        ↓
+GitHub
+        ↓
+Jenkins
+        ↓
+Unit Test
+        ↓
+SonarQube
+        ↓
+Dependency Check
+        ↓
+Docker Build
+        ↓
+Trivy Scan
+        ↓
+Push DockerHub
+        ↓
+Deploy
+
+
+This is the exact pipeline many organizations follow.
+
+22. Trivy vs Dependency Check
+
+| Feature            | Trivy     | Dependency Check |
+| ------------------ | --------- | ---------------- |
+| Docker Scan        | Yes       | No               |
+| Kubernetes Scan    | Yes       | No               |
+| Secret Scan        | Yes       | No               |
+| Filesystem Scan    | Yes       | Limited          |
+| Dependency CVEs    | Yes       | Yes              |
+| Container Security | Excellent | No               |
+
+
+
+Interview Answer:
+
+
+Dependency Check focuses mainly on application dependencies.
+
+Trivy covers dependencies, containers,
+Docker images, Kubernetes, IaC and secrets.
+
+
+23. Trivy vs Clair vs Snyk
+
+
+| Tool  | Usage            |
+| ----- | ---------------- |
+| Trivy | Most popular OSS |
+| Snyk  | Commercial       |
+| Clair | Container only   |
+| Grype | Alternative      |
+
+
+
+24. Top Interview Questions
+
+
+What is Trivy?
+
+
+Open-source vulnerability scanner for containers, filesystems, repositories, Kubernetes and IaC.
+
+
+Why use Trivy?
+
+To identify security vulnerabilities before deployment.
+
+How do you fail Jenkins pipeline?
+
+
+trivy image \
+--severity HIGH,CRITICAL \
+--exit-code 1 myapp
+
+
+What can Trivy scan?
+
+
+
+Docker Images
+Containers
+Filesystems
+Kubernetes
+Terraform
+Repositories
+Secrets
+
+
+What is SBOM?
+
+Software Bill Of Materials.
+
+Difference between Trivy and SonarQube?
+
+SonarQube
+
+
+Code quality
+Bugs
+Code smells
+
+
+Trivy
+
+Security vulnerabilities
+CVEs
+Secrets
+Container security
+
+
+25. What You Should Learn for Interviews
+
+
+Beginner
+
+✅ Trivy installation
+✅ Image scanning
+✅ Filesystem scanning
+✅ Severity levels
+
+
+Intermediate
+
+✅ Secret scanning
+✅ Config scanning
+✅ Docker scanning
+✅ Report generation
+
+
+Advanced
+
+✅ Jenkins integration
+✅ Exit codes
+✅ JSON reports
+✅ SBOM generation
+✅ Kubernetes scanning
+✅ Terraform scanning
+
+Expert / Real-Time
+
+✅ DevSecOps pipelines
+✅ Policy-based blocking
+✅ Artifact archiving
+✅ Security gates
+✅ CI/CD integration
+✅ DockerHub/ECR image scanning
+
+
+If you're preparing for DevSecOps interviews (2–5 years experience), focus heavily on:
+
+Trivy image scanning
+Jenkins integration
+--exit-code 1
+Severity filtering
+SBOM generation
+Trivy vs Dependency-Check
+Docker and Kubernetes security scanning
+
+These are the topics most frequently asked in real-world DevSecOps interviews.
